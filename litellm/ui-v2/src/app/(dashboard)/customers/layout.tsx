@@ -1,0 +1,67 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { AlertTriangle } from "lucide-react";
+import useAuthorized from "@/app/(dashboard)/hooks/useAuthorized";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { isProxyAdminRole } from "@/utils/roles";
+import { $api } from "@/lib/http/api";
+
+const enterpriseUrl = "https://www.litellm.ai/enterprise";
+
+export default function CustomersLayout({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  const { accessToken, userRole, isViewOnly } = useAuthorized();
+  const canReadLimits = Boolean(accessToken && !isViewOnly && isProxyAdminRole(userRole));
+  const { data: limits } = $api.useQuery(
+    "get",
+    "/management/v1/customer_portal/limits",
+    {},
+    {
+      enabled: canReadLimits,
+    },
+  );
+
+  return (
+    <>
+      {canReadLimits && limits?.limits_apply && (
+        <div className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            <Trans
+              i18nKey="customerPortal.limits.byline"
+              values={{
+                customers: limits.organization_limit,
+                teams: limits.teams_per_organization_limit,
+                members: limits.members_per_team_limit,
+              }}
+              components={{
+                enterprise: (
+                  <a
+                    className="underline underline-offset-2"
+                    href={enterpriseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  />
+                ),
+              }}
+            />
+          </p>
+          {limits.any_limit_reached && (
+            <Alert variant="destructive" className="border-destructive/40 bg-destructive/5">
+              <AlertTriangle />
+              <AlertTitle>{t("customerPortal.limits.reachedTitle")}</AlertTitle>
+              <AlertDescription>
+                <p>{t("customerPortal.limits.reachedDescription")}</p>
+                <a href={enterpriseUrl} target="_blank" rel="noopener noreferrer">
+                  {t("customerPortal.limits.upgrade")}
+                </a>
+              </AlertDescription>
+            </Alert>
+          )}
+        </div>
+      )}
+      {children}
+    </>
+  );
+}
